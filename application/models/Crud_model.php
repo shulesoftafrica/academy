@@ -638,6 +638,7 @@ class Crud_model extends CI_Model
     public function get_lessons($type = "", $id = "")
     {
         $this->db->order_by("order", "asc");
+        $this->db->order_by("id", "asc");
         if ($type == "course") {
             return $this->db->get_where('lesson', ['course_id' => $id]);
         } elseif ($type == "section") {
@@ -1440,6 +1441,7 @@ class Crud_model extends CI_Model
     public function get_section($type_by, $id)
     {
         $this->db->order_by("order", "asc");
+        $this->db->order_by("id", "asc");
         if ($type_by == 'course') {
             return $this->db->get_where('section', ['course_id' => $id]);
         } elseif ($type_by == 'section') {
@@ -4282,36 +4284,37 @@ class Crud_model extends CI_Model
     public function update_last_played_lesson($course_id = "", $lesson_id = "")
     {
         $user_id = $this->session->userdata('user_id');
-        $query   = $this->db->get_where('watch_histories', ['course_id' => $course_id, 'student_id' => $user_id]);
+        $history = $this->db->get_where('watch_histories', ['course_id' => $course_id, 'student_id' => $user_id])->row();
 
-        if ($course_id != "") {
-            if ($query->num_rows() > 0) {
-                $this->db->where('watch_history_id', $query->row('watch_history_id'));
-                $this->db->update('watch_histories', ['watching_lesson_id' => $lesson_id, 'date_updated' => time()]);
-            } else {
-                if ($lesson_id == "") {
-                    $this->db->where('course_id', $course_id);
-                    $this->db->order_by('order', 'asc');
-                    $this->db->order_by('id', 'asc');
-                    $this->db->limit(1);
-                    $lesson_id = $this->db->get('lesson')->row('id');
-                }
-                if ($lesson_id > 0):
-                    $data['course_id']          = $course_id;
-                    $data['student_id']         = $user_id;
-                    $data['watching_lesson_id'] = $lesson_id;
-                    // PostgreSQL enforces the NOT NULL columns that MySQL silently defaulted
-                    $data['completed_lesson']   = json_encode([]);
-                    $data['course_progress']    = 0;
-                    $data['quiz_result']        = json_encode([]);
-                    $data['date_added']         = time();
-                    $this->db->insert('watch_histories', $data);
-                endif;
-            }
-            return $lesson_id;
-        } elseif ($query->num_rows() > 0) {
-            return $query->row('watching_lesson_id');
+        // No lesson in the address: resume the last one played, else start at the first
+        if ($lesson_id == "") {
+            $lesson_ids = course_lesson_ids($course_id);
+            $lesson_id  = ($history && in_array($history->watching_lesson_id, $lesson_ids))
+                ? $history->watching_lesson_id
+                : ($lesson_ids[0] ?? "");
         }
+
+        if (! ctype_digit((string) $lesson_id)) {
+            return "";
+        }
+
+        if ($history) {
+            $this->db->where('watch_history_id', $history->watch_history_id);
+            $this->db->update('watch_histories', ['watching_lesson_id' => $lesson_id, 'date_updated' => time()]);
+        } else {
+            // PostgreSQL enforces the NOT NULL columns that MySQL silently defaulted
+            $this->db->insert('watch_histories', [
+                'course_id'          => $course_id,
+                'student_id'         => $user_id,
+                'watching_lesson_id' => $lesson_id,
+                'completed_lesson'   => json_encode([]),
+                'course_progress'    => 0,
+                'quiz_result'        => json_encode([]),
+                'date_added'         => time(),
+            ]);
+        }
+
+        return $lesson_id;
     }
 
     public function update_watch_history_with_duration()
@@ -4352,17 +4355,18 @@ class Crud_model extends CI_Model
             $this->db->insert('watched_duration', $data);
         }
 
-        if ($course_details['enable_drip_content'] != true) {
-            return json_encode(['lesson_id' => $data['watched_lesson_id'], 'course_progress' => null, 'is_completed' => null]);
-        }
-
         $drip_content_settings = json_decode(get_settings('drip_content_settings'), true);
         $lesson_total_duration = $this->db->get_where('lesson', ['id' => $data['watched_lesson_id']])->row('duration');
-        $lesson_total_duration = explode(':', $lesson_total_duration);
-        $lesson_total_seconds  = ($lesson_total_duration[0] * 3600) + ($lesson_total_duration[1] * 60) + $lesson_total_duration[2];
+        $lesson_total_duration = array_pad(explode(':', (string) $lesson_total_duration), 3, 0);
+        $lesson_total_seconds  = ((int) $lesson_total_duration[0] * 3600) + ((int) $lesson_total_duration[1] * 60) + (int) $lesson_total_duration[2];
         $current_total_seconds = count($watched_duration_arr) * 5;
 
-        if ($drip_content_settings['lesson_completion_role'] == 'duration') {
+        if ($course_details['enable_drip_content'] != true) {
+            // Without drip content the drip rules do not apply: a lesson is done once played to (nearly) the end
+            if ($lesson_total_seconds > 0 && (float) $current_duration >= $lesson_total_seconds * 0.9) {
+                $is_completed = 1;
+            }
+        } elseif ($drip_content_settings['lesson_completion_role'] == 'duration') {
             if ($current_total_seconds >= $drip_content_settings['minimum_duration']) {
                 $is_completed = 1;
             } elseif (($current_total_seconds + 4) >= $lesson_total_seconds) {

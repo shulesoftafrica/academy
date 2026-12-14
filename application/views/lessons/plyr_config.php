@@ -144,7 +144,7 @@
             <circle class="circular-progress" cx="50" cy="50" r="45" />
         </svg>
     </div>
-    <div class="overlay-text">Playing next video in <span id="countdown">5</span> sec</div>
+    <div class="overlay-text">Next lesson in <span id="countdown">5</span> sec</div>
     <div class="cancel-icon" id="cancelNextVideo">✖</div>
 </div>
 
@@ -245,9 +245,17 @@
     // Play from previous duration
     <?php $student_id = $this->session->userdata('user_id'); ?>
     <?php $watched_duration = $this->db->get_where('watched_duration', ['watched_lesson_id' => $lesson_details['id'], 'watched_student_id' => $student_id])->row_array(); ?>
-    var previous_duration = <?php echo isset($watched_duration['current_duration']) && $watched_duration['current_duration'] > 0 ? $watched_duration['current_duration'] : 0; ?>;
+    <?php
+        // Resuming at the last second fires "ended" straight away and jumps to the next lesson
+        $resume_at      = (int) ($watched_duration['current_duration'] ?? 0);
+        $lesson_seconds = empty($lesson_details['duration']) ? 0 : time_to_seconds($lesson_details['duration']);
+        if ($resume_at < 0 || ($lesson_seconds > 0 && $resume_at >= $lesson_seconds - 15)) {
+            $resume_at = 0;
+        }
+    ?>
+    var previous_duration = <?php echo $resume_at; ?>;
     var previousTimeSetter = setInterval(function() {
-        if (player.playing == false && player.currentTime != previous_duration) {
+        if (player.playing == false && Math.abs(player.currentTime - previous_duration) > 1) {
             player.currentTime = previous_duration;
             console.log(previous_duration);
             console.log(player.currentTime);

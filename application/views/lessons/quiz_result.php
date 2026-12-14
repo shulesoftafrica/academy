@@ -127,9 +127,9 @@
     <?php endforeach; ?>
 
     <?php
-        $total_attemped = $this->db->where('quiz_id', $lesson_details['id'])->get('quiz_results')->num_rows();
+        $total_attemped = $this->db->where('quiz_id', $lesson_details['id'])->where('user_id', $this->session->userdata('user_id'))->get('quiz_results')->num_rows();
     ?>
-    <?php if($lesson_details['quiz_attempt'] > ($total_attemped - 1)): ?>
+    <?php if($quiz_results['user_id'] == $this->session->userdata('user_id') && $lesson_details['quiz_attempt'] > ($total_attemped - 1)): ?>
         <div class="row justify-content-center">
             <div class="col-md-1"></div>
             <div class="col-md-9">

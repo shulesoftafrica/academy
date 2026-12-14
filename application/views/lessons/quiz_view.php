@@ -52,6 +52,12 @@
             
             <?php if($quiz_submission_checker == 'submitted'): ?>
                     <?php include 'quiz_result.php'; ?>
+                    <?php $next_lesson_id = next_lesson($course_details['id'], $quiz_id); ?>
+                    <?php if($next_lesson_id): ?>
+                        <div class="col-12 text-end py-3">
+                            <a class="btn btn-primary px-4" href="<?php echo site_url('home/lesson/'.slugify($course_details['title']).'/'.$course_details['id'].'/'.$next_lesson_id); ?>"><?php echo get_phrase('next_lesson'); ?> <i class="fas fa-chevron-right"></i></a>
+                        </div>
+                    <?php endif; ?>
             <?php else: ?>
                 <!-- if timer enabled -->
                 <?php if($timer > 0): ?>

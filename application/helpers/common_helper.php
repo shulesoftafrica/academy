@@ -806,32 +806,31 @@ if (!function_exists('get_lesson_type')) {
     }
 }
 
-if (!function_exists('next_lesson')) {
-    function next_lesson($course_id = "", $lesson_id = "")
+if (!function_exists('course_lesson_ids')) {
+    // A course's lesson ids in the order the course sidebar lists them: section by section.
+    // Lesson "order" restarts in every section, so it cannot order a whole course on its own.
+    function course_lesson_ids($course_id = "")
     {
         $CI = &get_instance();
         $CI->load->database();
 
-        // Get lessons for the given course
-        $lesson_list = $CI->crud_model->get_lessons('course', $course_id)->result_array();
-
-        // Find the current lesson position in the list
-        $current_index = -1;
-        foreach ($lesson_list as $index => $lesson) {
-            if ($lesson['id'] == $lesson_id) {
-                $current_index = $index;
-                break;
+        $lesson_ids = [];
+        foreach ($CI->crud_model->get_section('course', $course_id)->result_array() as $section) {
+            foreach ($CI->crud_model->get_lessons('section', $section['id'])->result_array() as $lesson) {
+                $lesson_ids[] = $lesson['id'];
             }
         }
 
-        // If the lesson is found and there's a next lesson
-        if ($current_index != -1 && isset($lesson_list[$current_index + 1])) {
-            // Return the next lesson's ID
-            return $lesson_list[$current_index + 1]['id'];
-        } else {
-            // Return null or a message indicating there's no next lesson
-            return null;  // or 'No next lesson'
-        }
+        return $lesson_ids;
+    }
+}
+if (!function_exists('next_lesson')) {
+    function next_lesson($course_id = "", $lesson_id = "")
+    {
+        $lesson_ids = course_lesson_ids($course_id);
+        $index      = array_search($lesson_id, $lesson_ids);
+
+        return ($index === false || !isset($lesson_ids[$index + 1])) ? null : $lesson_ids[$index + 1];
     }
 }
 
