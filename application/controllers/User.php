@@ -837,6 +837,9 @@ class User extends CI_Controller
     function start_quiz($quiz_id = "", $retake = "")
     {
         $quiz_details = $this->crud_model->get_lessons('lesson', $quiz_id)->row_array();
+        if (! can_take_quiz($quiz_details)) {
+            show_error(site_phrase('Access denied'), 403);
+        }
 
         $data['quiz_id'] = $quiz_details['id'];
         $data['user_id'] = $this->session->userdata('user_id');
@@ -877,6 +880,11 @@ class User extends CI_Controller
 
         //Question details
         $question_details = $this->db->get_where('question', array('id' => $question_id))->row_array();
+
+        // A question from another quiz would add to this quiz's score
+        if (! can_take_quiz($quiz_details) || empty($question_details) || $question_details['quiz_id'] != $quiz_id) {
+            show_error(site_phrase('Access denied'), 403);
+        }
 
 
         $results = $this->db->order_by('quiz_result_id', 'desc')->get_where('quiz_results', array('quiz_id' => $quiz_id, 'user_id' => $user_id));
@@ -956,6 +964,12 @@ class User extends CI_Controller
     function finish_quize_submission($quiz_id = "")
     {
         $user_id = $this->session->userdata('user_id');
+
+        // Finishing marks the lesson complete, so it needs access and a started attempt
+        $quiz = $this->crud_model->get_lessons('lesson', $quiz_id)->row_array();
+        if (! can_take_quiz($quiz) || ! $this->db->where('user_id', $user_id)->where('quiz_id', $quiz_id)->count_all_results('quiz_results')) {
+            show_error(site_phrase('Access denied'), 403);
+        }
         $data['is_submitted'] = 1;
         $this->db->where('user_id', $user_id);
         $this->db->where('is_submitted', 0);

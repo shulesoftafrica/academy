@@ -1626,9 +1626,28 @@ class Home extends CI_Controller
 
     public function view_answer_sheet($quiz_result_id = "")
     {
-        $page_data['quiz_results']   = $this->db->get_where('quiz_results', ['quiz_result_id' => $quiz_result_id]);
-        $page_data['lesson_details'] = $this->crud_model->get_lessons('lesson', $page_data['quiz_results']->row('quiz_id'))->row_array();
-        $page_data['quiz_questions'] = $this->db->get_where('question', ['quiz_id' => $page_data['quiz_results']->row('quiz_id')]);
+        if (! ctype_digit((string) $quiz_result_id)) {
+            show_404();
+        }
+
+        $results = $this->db->get_where('quiz_results', ['quiz_result_id' => $quiz_result_id]);
+        $result  = $results->row_array();
+        $lesson  = $result ? $this->crud_model->get_lessons('lesson', $result['quiz_id'])->row_array() : null;
+        $user_id = $this->session->userdata('user_id');
+
+        // The sheet shows the correct answers: course staff may open any, a learner only their own submitted one
+        $allowed = $user_id && $lesson && (
+            $this->session->userdata('admin_login')
+            || $this->crud_model->is_course_instructor($lesson['course_id'], $user_id)
+            || ($result['user_id'] == $user_id && $result['is_submitted'] == 1)
+        );
+        if (! $allowed) {
+            show_error(site_phrase('Access denied'), 403);
+        }
+
+        $page_data['quiz_results']   = $results;
+        $page_data['lesson_details'] = $lesson;
+        $page_data['quiz_questions'] = $this->db->get_where('question', ['quiz_id' => $result['quiz_id']]);
 
         $this->load->view('lessons/quiz_result', $page_data);
     }

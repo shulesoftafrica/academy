@@ -824,6 +824,23 @@ if (!function_exists('course_lesson_ids')) {
         return $lesson_ids;
     }
 }
+if (!function_exists('can_take_quiz')) {
+    // A quiz is open to a signed-in learner enrolled in its course, the course's instructors and admins
+    function can_take_quiz($lesson)
+    {
+        $CI      = &get_instance();
+        $user_id = $CI->session->userdata('user_id');
+
+        if (!$user_id || empty($lesson) || $lesson['lesson_type'] != 'quiz') {
+            return false;
+        }
+
+        return $CI->session->userdata('admin_login')
+            || $CI->crud_model->is_course_instructor($lesson['course_id'], $user_id)
+            || enroll_status($lesson['course_id']) == 'valid';
+    }
+}
+
 if (!function_exists('next_lesson')) {
     function next_lesson($course_id = "", $lesson_id = "")
     {
