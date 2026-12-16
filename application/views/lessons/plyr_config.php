@@ -220,8 +220,10 @@
 
     if (typeof player === 'object' && player !== null) {
         setInterval(function() {
-            currentDuration = parseInt(player.currentTime);
-            if (lesson_id && course_id && (currentDuration % 5) == 0 && previousSavedDuration != currentDuration) {
+            // Report each 5-second block once. Testing for an exact multiple of 5 skipped
+            // blocks at faster playback speeds, so a fully watched lesson never completed.
+            currentDuration = Math.floor(player.currentTime / 5) * 5;
+            if (lesson_id && course_id && player.playing && previousSavedDuration != currentDuration) {
                 previousSavedDuration = currentDuration;
 
                 $.ajax({
