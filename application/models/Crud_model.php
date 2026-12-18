@@ -2264,7 +2264,8 @@ class Crud_model extends CI_Model
 
         $data['last_modified'] = strtotime(date('D, d-M-Y'));
         $data['summary']       = htmlspecialchars_(remove_js($this->input->post('summary', false)));
-        $data['is_free']       = htmlspecialchars_($this->input->post('free_lesson'));
+        // is_free is an integer flag (0/1); an unchecked checkbox posts nothing, and '' makes PostgreSQL reject the whole update
+        $data['is_free']       = $this->input->post('free_lesson') == 1 ? 1 : 0;
 
         //video caption
         if (isset($_FILES['caption']) && ! empty($_FILES['caption']['name'])) {
